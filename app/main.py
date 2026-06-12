@@ -29,6 +29,7 @@ from app.database import init_db, close_db, fetch_one, fetch_all, fetch_val, exe
 from app.bridge import get_bridge1, get_bridge2
 from app.logging_setup import setup_logging
 from app import ollama as ai
+from app import claude_agent
 from modules.intent import classify
 from modules.bridge_poller import start_pollers
 from modules.escort_slip_extractor import extract_escort_slip, test_report as escort_test_report
@@ -102,6 +103,12 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Fazle Core", version="1.0.0", lifespan=lifespan)
+app.include_router(claude_agent.router)
+
+
+@app.get("/agent", response_class=HTMLResponse)
+async def agent_page():
+    return FileResponse(os.path.join(os.path.dirname(__file__), "static", "agent.html"))
 
 
 # ── Batch 22 — observability middleware ───────────────────────────────────────

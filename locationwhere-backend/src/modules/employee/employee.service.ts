@@ -266,8 +266,9 @@ export const processSmsOnboarding = async (payload: any) => {
     return {
       status: 'duplicate',
       employeeCode: existingEmployee.employeeCode,
-      replyTo: sender,
-      replyMessage: `This number is already registered as ${existingEmployee.employeeCode}.`
+      employeePhone: phone,
+      replyTo: phone,   // remind the employee of their existing code
+      replyMessage: `এই নম্বরটি ইতিমধ্যে নিবন্ধিত। ID: ${existingEmployee.employeeCode}`
     };
   }
 
@@ -284,8 +285,9 @@ export const processSmsOnboarding = async (payload: any) => {
   return {
     status: 'created',
     employeeCode: result.employee.employeeCode,
-    replyTo: sender,
-    replyMessage: `Welcome ${fullName}!\nID: ${result.employee.employeeCode}\nPass: ${result.generatedPassword}\nAPK: ${APK_DOWNLOAD_URL}`
+    employeePhone: phone,     // the new employee's phone (from SMS body "ID: xxx Name")
+    replyTo: phone,           // APK goes to the NEW employee, not the admin sender
+    replyMessage: `স্বাগতম ${fullName}!\nID: ${result.employee.employeeCode}\nPass: ${result.generatedPassword}\nApp ডাউনলোড: ${APK_DOWNLOAD_URL}`
   };
 };
 

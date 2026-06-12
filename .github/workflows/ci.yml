@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
+  # Claude Code Action triggers — PR/issue comments mentioning @claude
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
 
 jobs:
   lint-and-test:
@@ -54,3 +61,31 @@ jobs:
           echo "- pyflakes (warn-only): ok" >> "$GITHUB_STEP_SUMMARY"
           echo "- import smoke: ok" >> "$GITHUB_STEP_SUMMARY"
           echo "- batch22 offline test: ok" >> "$GITHUB_STEP_SUMMARY"
+
+  # ── Claude Code Action ────────────────────────────────────────────────────────
+  # Triggered when someone comments @claude in a PR or issue.
+  # Claude can read code, answer questions, write fixes, and commit to the branch.
+  claude:
+    name: Claude Code Action
+    runs-on: ubuntu-latest
+    # Only run on PR/issue comment triggers, not regular pushes
+    if: |
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude'))
+    permissions:
+      contents: write        # lets Claude commit code changes to branches
+      pull-requests: write   # lets Claude comment on and update PRs
+      issues: write          # lets Claude comment on issues
+    steps:
+      - name: Claude Code Action Official
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Optional: restrict which files Claude can edit (security best practice)
+          # allowed_paths: "app/,modules/,scripts/"
+          # Optional: custom system prompt to give Claude context about your project
+          claude_env: |
+            PROJECT=Fazle Core
+            STACK=FastAPI + PostgreSQL + Ollama (WhatsApp AI Operations Engine)
+            COMPANY=Al-Aqsa Security Service

@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fazle AI Agent</title>
+<style>
+:root{
+  --bg:#f4f6f8;--card:#fff;--accent:#1a472a;--accent2:#2d6a4f;
+  --accent-light:#e8f5ee;--user-bg:#1a472a;--ai-bg:#fff;
+  --tool-bg:#fff8e1;--tool-border:#f39c12;
+  --err:#e74c3c;--ok:#27ae60;--warn:#f39c12;--muted:#7b8a99;
+  --border:#e1e6ec;--shadow:0 2px 8px rgba(0,0,0,.08);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);height:100vh;display:flex;flex-direction:column;font-size:14px}
+
+/* ── Header ── */
+header{background:var(--accent);color:#fff;padding:0 20px;height:56px;display:flex;align-items:center;gap:12px;flex-shrink:0;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+header .logo{font-size:20px}
+header h1{font-size:16px;font-weight:600;flex:1}
+#statusDot{width:10px;height:10px;border-radius:50%;background:#ccc;flex-shrink:0;transition:background .3s}
+#statusDot.on{background:#4caf50;box-shadow:0 0 6px #4caf50}
+#statusDot.off{background:#e74c3c}
+#toggleBtn{padding:6px 14px;border:2px solid rgba(255,255,255,.5);border-radius:20px;background:transparent;color:#fff;font-size:12px;font-weight:700;cursor:pointer;transition:all .2s;letter-spacing:.5px}
+#toggleBtn:hover{background:rgba(255,255,255,.15)}
+#toggleBtn.on{border-color:#4caf50;color:#4caf50}
+#toggleBtn.off{border-color:#e74c3c;color:#e74c3c}
+.hdr-btn{padding:6px 12px;border:1px solid rgba(255,255,255,.3);border-radius:5px;background:transparent;color:#fff;font-size:12px;cursor:pointer}
+.hdr-btn:hover{background:rgba(255,255,255,.1)}
+
+/* ── Login overlay ── */
+#loginOverlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:999}
+#loginBox{background:#fff;padding:28px;border-radius:12px;box-shadow:0 12px 48px rgba(0,0,0,.22);min-width:340px}
+#loginBox h2{color:var(--accent);margin-bottom:14px;font-size:18px}
+#loginBox p{color:var(--muted);font-size:13px;margin-bottom:14px}
+.field{margin-bottom:12px}
+.field input{width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:6px;font-size:14px;font-family:inherit}
+.field input:focus{outline:none;border-color:var(--accent2)}
+#loginErr{color:var(--err);font-size:12px;min-height:16px;margin-top:4px}
+.btn{padding:8px 16px;background:var(--accent);color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;font-family:inherit}
+.btn:hover{background:var(--accent2)}
+.btn.full{width:100%}
+
+/* ── Quick actions bar ── */
+#quickBar{background:#fff;border-bottom:1px solid var(--border);padding:8px 20px;display:flex;gap:6px;flex-wrap:wrap;flex-shrink:0}
+.qbtn{padding:5px 11px;background:var(--accent-light);color:var(--accent2);border:1px solid #c3e6d0;border-radius:14px;cursor:pointer;font-size:12px;font-weight:500;white-space:nowrap;transition:all .15s}
+.qbtn:hover{background:#d4edda;border-color:var(--accent2)}
+
+/* ── Chat area ── */
+#chatWrap{flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+.msg{display:flex;flex-direction:column;max-width:78%;animation:fadeIn .2s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.msg.user{align-self:flex-end;align-items:flex-end}
+.msg.ai{align-self:flex-start;align-items:flex-start}
+.bubble{padding:10px 14px;border-radius:14px;line-height:1.55;word-break:break-word}
+.msg.user .bubble{background:var(--user-bg);color:#fff;border-bottom-right-radius:4px}
+.msg.ai .bubble{background:var(--ai-bg);color:#222;border:1px solid var(--border);border-bottom-left-radius:4px;box-shadow:var(--shadow)}
+.bubble pre{background:#1e1e2e;color:#cdd6f4;padding:10px;border-radius:6px;overflow-x:auto;font-size:12px;margin:6px 0;white-space:pre-wrap}
+.bubble code{font-family:'Cascadia Code',Consolas,monospace}
+.bubble table{border-collapse:collapse;font-size:12.5px;margin:6px 0;width:100%}
+.bubble th,.bubble td{padding:5px 9px;border:1px solid var(--border);text-align:left}
+.bubble th{background:#fafbfc;font-weight:600}
+.bubble strong{color:var(--accent)}
+.bubble ul,.bubble ol{padding-left:18px;margin:4px 0}
+.meta{font-size:11px;color:var(--muted);margin-top:3px;padding:0 4px}
+
+/* ── Tool-call indicator ── */
+.tool-indicator{background:var(--tool-bg);border:1px solid var(--tool-border);border-radius:8px;padding:6px 12px;font-size:12px;color:#856404;display:flex;align-items:center;gap:6px;align-self:flex-start}
+.spin{display:inline-block;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Typing indicator ── */
+#typing{display:none;align-self:flex-start;padding:10px 14px;background:#fff;border:1px solid var(--border);border-radius:14px;border-bottom-left-radius:4px}
+#typing span{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted);animation:bounce .9s ease-in-out infinite}
+#typing span:nth-child(2){animation-delay:.15s}
+#typing span:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,80%,100%{transform:scale(0.8);opacity:.5}40%{transform:scale(1.2);opacity:1}}
+
+/* ── Disabled overlay inside chat ── */
+#disabledBanner{display:none;background:#fff3cd;border:1px solid #ffc107;border-radius:8px;padding:12px 16px;color:#856404;font-size:13px;text-align:center;align-self:stretch}
+
+/* ── Input bar ── */
+#inputBar{background:#fff;border-top:1px solid var(--border);padding:12px 16px;display:flex;gap:8px;align-items:flex-end;flex-shrink:0}
+#msgInput{flex:1;padding:10px 14px;border:1px solid var(--border);border-radius:22px;font-size:14px;font-family:inherit;resize:none;max-height:120px;outline:none;line-height:1.45;transition:border-color .2s}
+#msgInput:focus{border-color:var(--accent2)}
+#sendBtn{width:40px;height:40px;border-radius:50%;background:var(--accent);color:#fff;border:none;cursor:pointer;font-size:18px;flex-shrink:0;transition:background .2s;display:flex;align-items:center;justify-content:center}
+#sendBtn:hover{background:var(--accent2)}
+#sendBtn:disabled{background:#ccc;cursor:not-allowed}
+#clearBtn{padding:8px 14px;background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:6px;cursor:pointer;font-size:12px;flex-shrink:0}
+#clearBtn:hover{color:var(--err);border-color:var(--err)}
+
+/* ── Toast ── */
+#toast{position:fixed;bottom:24px;right:24px;background:#222;color:#fff;padding:10px 18px;border-radius:8px;display:none;z-index:9999;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+
+/* Markdown-ish rendering */
+.bubble p{margin:4px 0}
+</style>
+</head>
+<body>
+
+<!-- Login overlay -->
+<div id="loginOverlay">
+  <div id="loginBox">
+    <h2>🔐 Fazle AI Agent</h2>
+    <p>Enter your Internal API key to access the agent.</p>
+    <div class="field">
+      <input id="keyInput" type="password" placeholder="X-Internal-Key (INTERNAL_API_KEY)" autofocus>
+    </div>
+    <button class="btn full" onclick="doLogin()">Login</button>
+    <div id="loginErr"></div>
+  </div>
+</div>
+
+<!-- Header -->
+<header>
+  <span class="logo">🤖</span>
+  <h1>Fazle AI Agent — Al-Aqsa Security</h1>
+  <span id="statusDot" title="Agent status"></span>
+  <button id="toggleBtn" onclick="toggleAgent()">…</button>
+  <button class="hdr-btn" onclick="clearChat()">Clear</button>
+  <button class="hdr-btn" onclick="window.location='/dashboard'">Dashboard</button>
+</header>
+
+<!-- Quick actions -->
+<div id="quickBar">
+  <button class="qbtn" onclick="quickSend('Give me a full system status overview')">System Status</button>
+  <button class="qbtn" onclick="quickSend('Show pending reply drafts')">Pending Drafts</button>
+  <button class="qbtn" onclick="quickSend('Show pending payment drafts')">Payment Drafts</button>
+  <button class="qbtn" onclick="quickSend('How many active employees do we have?')">Active Employees</button>
+  <button class="qbtn" onclick="quickSend('Show recent system errors from the error log')">Recent Errors</button>
+  <button class="qbtn" onclick="quickSend('Check health of all system components')">Health Check</button>
+  <button class="qbtn" onclick="quickSend('Show recent recruitment leads and their funnel stages')">Recruitment Leads</button>
+  <button class="qbtn" onclick="quickSend('Give me HTTP stats and observability summary')">Observability</button>
+</div>
+
+<!-- Chat messages -->
+<div id="chatWrap">
+  <div class="msg ai">
+    <div class="bubble">
+      <p>👋 <strong>Fazle AI Agent ready.</strong> I have live access to your system — employees, drafts, payments, health probes, error logs, and reports.</p>
+      <p style="margin-top:6px;color:var(--muted);font-size:13px">Use the quick buttons above or type any question.</p>
+    </div>
+  </div>
+  <div id="disabledBanner">⚠️ Agent is currently <strong>disabled</strong>. Click the toggle button in the header to enable it.</div>
+  <div id="typing"><span></span><span></span><span></span></div>
+</div>
+
+<!-- Input bar -->
+<div id="inputBar">
+  <textarea id="msgInput" placeholder="Ask about your system…" rows="1" onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+  <button id="sendBtn" onclick="sendMessage()" title="Send">&#9650;</button>
+  <button id="clearBtn" onclick="clearChat()">Clear</button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let apiKey = localStorage.getItem('fazle_api_key') || '';
+let chatHistory = [];   // [{role, content}] in Anthropic format
+let busy = false;
+const chatWrap = document.getElementById('chatWrap');
+const msgInput = document.getElementById('msgInput');
+const sendBtn  = document.getElementById('sendBtn');
+const typing   = document.getElementById('typing');
+
+// ── Login ──────────────────────────────────────────────────────────────────
+
+function doLogin() {
+  const k = document.getElementById('keyInput').value.trim();
+  if (!k) return;
+  apiKey = k;
+  localStorage.setItem('fazle_api_key', k);
+  checkLogin();
+}
+
+async function checkLogin() {
+  try {
+    const r = await fetch('/agent/status');
+    const d = await r.json();
+    document.getElementById('loginOverlay').style.display = 'none';
+    updateToggleUI(d.enabled);
+    if (!d.configured) toast('⚠️ ANTHROPIC_API_KEY not set in .env — add it to use the agent');
+  } catch (e) {
+    document.getElementById('loginErr').textContent = 'Connection failed: ' + e.message;
+  }
+}
+
+// Try auto-login on load
+window.addEventListener('DOMContentLoaded', () => {
+  if (apiKey) checkLogin();
+  document.getElementById('keyInput').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+});
+
+// ── Toggle ─────────────────────────────────────────────────────────────────
+
+async function toggleAgent() {
+  try {
+    const r = await apiFetch('/agent/toggle', { method: 'POST' });
+    updateToggleUI(r.enabled);
+    toast(r.enabled ? '✅ Agent enabled' : '🔴 Agent disabled');
+    document.getElementById('disabledBanner').style.display = r.enabled ? 'none' : 'flex';
+  } catch (e) { toast('Toggle failed: ' + e.message); }
+}
+
+function updateToggleUI(on) {
+  const dot = document.getElementById('statusDot');
+  const btn = document.getElementById('toggleBtn');
+  dot.className = on ? 'on' : 'off';
+  btn.textContent = on ? '● ON' : '○ OFF';
+  btn.className = on ? 'on' : 'off';
+  document.getElementById('disabledBanner').style.display = on ? 'none' : 'flex';
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+async function apiFetch(path, opts = {}) {
+  const r = await fetch(path, {
+    ...opts,
+    headers: { 'Content-Type': 'application/json', 'X-Internal-Key': apiKey, ...(opts.headers || {}) },
+    body: opts.body ? JSON.stringify(opts.body) : opts.body,
+  });
+  if (!r.ok) {
+    const t = await r.text().catch(() => r.statusText);
+    throw new Error(t.slice(0, 200));
+  }
+  return r.json();
+}
+
+function toast(msg, dur = 3000) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.style.display = 'none', dur);
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+function scrollBottom() {
+  chatWrap.scrollTop = chatWrap.scrollHeight;
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// Minimal markdown: bold, code blocks, inline code, bullet lists
+function renderMd(text) {
+  return text
+    .replace(/```([\s\S]*?)```/g, (_, c) => `<pre><code>${esc(c.trim())}</code></pre>`)
+    .replace(/`([^`]+)`/g, (_, c) => `<code>${esc(c)}</code>`)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/^#{1,3}\s+(.+)$/gm, '<strong>$1</strong>')
+    .replace(/^\s*[-*]\s+(.+)$/gm, '<li>$1</li>')
+    .replace(/((<li>.*<\/li>\n?)+)/g, '<ul>$1</ul>')
+    .replace(/\n{2,}/g, '</p><p>')
+    .replace(/\n/g, '<br>');
+}
+
+function addMsg(role, text) {
+  const wrap = document.createElement('div');
+  wrap.className = `msg ${role}`;
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.innerHTML = `<p>${renderMd(text)}</p>`;
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.textContent = new Date().toLocaleTimeString();
+  wrap.appendChild(bubble);
+  wrap.appendChild(meta);
+  typing.before(wrap);
+  scrollBottom();
+  return bubble;
+}
+
+function addToolIndicator(name) {
+  const el = document.createElement('div');
+  el.className = 'tool-indicator';
+  el.innerHTML = `<span class="spin">⟳</span> Fetching: <strong>${esc(name.replace(/_/g,' '))}</strong>`;
+  el.dataset.tool = name;
+  typing.before(el);
+  scrollBottom();
+  return el;
+}
+
+// ── Chat ───────────────────────────────────────────────────────────────────
+
+function quickSend(text) {
+  msgInput.value = text;
+  sendMessage();
+}
+
+async function sendMessage() {
+  const text = msgInput.value.trim();
+  if (!text || busy) return;
+
+  msgInput.value = '';
+  msgInput.style.height = 'auto';
+  busy = true;
+  sendBtn.disabled = true;
+
+  // Add user message to history and UI
+  chatHistory.push({ role: 'user', content: text });
+  addMsg('user', text);
+
+  // Show typing indicator
+  typing.style.display = 'flex';
+  scrollBottom();
+
+  // Create AI bubble (will be filled by stream)
+  const aiBubble = document.createElement('div');
+  aiBubble.className = 'msg ai';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.innerHTML = '';
+  aiBubble.appendChild(bubble);
+  typing.before(aiBubble);
+
+  let fullText = '';
+  const toolEls = [];
+
+  try {
+    const resp = await fetch('/agent/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Internal-Key': apiKey },
+      body: JSON.stringify({ messages: chatHistory }),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.text();
+      bubble.innerHTML = `<p style="color:var(--err)">Error: ${esc(err.slice(0,200))}</p>`;
+      typing.style.display = 'none';
+      busy = false; sendBtn.disabled = false;
+      return;
+    }
+
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop(); // keep incomplete last line
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        let ev;
+        try { ev = JSON.parse(line.slice(6)); } catch { continue; }
+
+        if (ev.t === 'text') {
+          fullText += ev.v;
+          bubble.innerHTML = `<p>${renderMd(fullText)}</p>`;
+          scrollBottom();
+
+        } else if (ev.t === 'tool') {
+          typing.style.display = 'none';
+          toolEls.push(addToolIndicator(ev.v));
+
+        } else if (ev.t === 'done') {
+          // Remove tool indicators
+          toolEls.forEach(el => el.remove());
+
+        } else if (ev.t === 'error') {
+          bubble.innerHTML = `<p style="color:var(--err)">⚠️ ${esc(ev.v)}</p>`;
+        }
+      }
+    }
+
+    // Finalize
+    if (!fullText) bubble.innerHTML = `<p style="color:var(--muted)"><em>(no response)</em></p>`;
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = new Date().toLocaleTimeString();
+    aiBubble.appendChild(meta);
+
+    // Add assistant message to history
+    chatHistory.push({ role: 'assistant', content: fullText });
+
+  } catch (e) {
+    bubble.innerHTML = `<p style="color:var(--err)">Network error: ${esc(e.message)}</p>`;
+  }
+
+  typing.style.display = 'none';
+  toolEls.forEach(el => el.remove());
+  busy = false;
+  sendBtn.disabled = false;
+  scrollBottom();
+}
+
+function clearChat() {
+  chatHistory = [];
+  const msgs = chatWrap.querySelectorAll('.msg, .tool-indicator');
+  msgs.forEach(el => el.remove());
+  // Re-add welcome
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ai';
+  wrap.innerHTML = `<div class="bubble"><p>👋 <strong>Chat cleared.</strong> Ready for new questions.</p></div>`;
+  chatWrap.insertBefore(wrap, typing);
+}
+</script>
+</body>
+</html>

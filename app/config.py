@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     debug: bool = False
     internal_api_key: str = "fazle-core-internal-2026"
 
+    # Claude AI Agent
+    anthropic_api_key: str = ""
+
     # Safe mode — no outgoing messages when False
     auto_reply_enabled: bool = False
 

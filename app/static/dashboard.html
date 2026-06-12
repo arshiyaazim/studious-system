@@ -82,6 +82,7 @@ small.dim{color:var(--muted);font-size:11px}
   <button data-tab="scheduler">Scheduler</button>
   <button data-tab="rag">RAG (B21)</button>
   <button data-tab="obs">Observability (B22)</button>
+  <button data-tab="aiagent" style="color:#1a472a;font-weight:700">AI Agent</button>
 </nav>
 
 <main>
@@ -222,6 +223,51 @@ small.dim{color:var(--muted);font-size:11px}
     <div class="card">
       <h2>Error Log (recent)</h2>
       <div id="obsErrorsBox">Loading…</div>
+    </div>
+  </section>
+
+  <!-- AI AGENT -->
+  <section id="tab-aiagent" class="tab">
+    <div class="card" style="padding:0;overflow:hidden">
+      <div style="background:var(--accent);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px">
+        <span style="font-size:18px">🤖</span>
+        <span style="font-size:15px;font-weight:600;flex:1">Fazle AI Agent</span>
+        <span id="dashAgentDot" style="width:10px;height:10px;border-radius:50%;background:#ccc"></span>
+        <button id="dashAgentToggle" class="btn sm" onclick="dashToggleAgent()" style="min-width:70px">…</button>
+        <a href="/agent" target="_blank" class="btn sm" style="text-decoration:none">Open Full Page</a>
+      </div>
+
+      <!-- Quick actions -->
+      <div style="padding:8px 12px;border-bottom:1px solid var(--border);display:flex;gap:6px;flex-wrap:wrap">
+        <button onclick="dashQuickSend('Full system status overview')" style="padding:4px 10px;background:var(--accent-light,#e8f5ee);color:var(--accent2);border:1px solid #c3e6d0;border-radius:12px;cursor:pointer;font-size:12px">System Status</button>
+        <button onclick="dashQuickSend('Show pending reply drafts')" style="padding:4px 10px;background:var(--accent-light,#e8f5ee);color:var(--accent2);border:1px solid #c3e6d0;border-radius:12px;cursor:pointer;font-size:12px">Pending Drafts</button>
+        <button onclick="dashQuickSend('Show pending payment drafts')" style="padding:4px 10px;background:var(--accent-light,#e8f5ee);color:var(--accent2);border:1px solid #c3e6d0;border-radius:12px;cursor:pointer;font-size:12px">Payment Drafts</button>
+        <button onclick="dashQuickSend('Show recent system errors')" style="padding:4px 10px;background:var(--accent-light,#e8f5ee);color:var(--accent2);border:1px solid #c3e6d0;border-radius:12px;cursor:pointer;font-size:12px">Recent Errors</button>
+        <button onclick="dashQuickSend('How many active employees?')" style="padding:4px 10px;background:var(--accent-light,#e8f5ee);color:var(--accent2);border:1px solid #c3e6d0;border-radius:12px;cursor:pointer;font-size:12px">Employees</button>
+      </div>
+
+      <!-- Chat messages -->
+      <div id="dashChatWrap" style="height:380px;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:#fafbfc">
+        <div style="align-self:flex-start;max-width:80%">
+          <div style="background:#fff;border:1px solid var(--border);border-radius:12px;border-bottom-left-radius:3px;padding:9px 13px;font-size:13px;line-height:1.5">
+            👋 <strong>Fazle AI Agent</strong> ready. Ask me about system status, drafts, payments, or any operational question.
+          </div>
+        </div>
+        <div id="dashTyping" style="display:none;align-self:flex-start;padding:9px 13px;background:#fff;border:1px solid var(--border);border-radius:12px">
+          <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#999;animation:bounce .9s ease-in-out infinite"></span>
+          <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#999;margin-left:3px;animation:bounce .9s .15s ease-in-out infinite"></span>
+          <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#999;margin-left:3px;animation:bounce .9s .3s ease-in-out infinite"></span>
+        </div>
+      </div>
+
+      <!-- Input -->
+      <div style="padding:10px 12px;border-top:1px solid var(--border);display:flex;gap:8px">
+        <input id="dashMsgInput" type="text" placeholder="Ask about your system…"
+          style="flex:1;padding:8px 12px;border:1px solid var(--border);border-radius:20px;font-size:13px;font-family:inherit;outline:none"
+          onkeydown="if(event.key==='Enter')dashSend()">
+        <button class="btn" onclick="dashSend()" style="border-radius:20px;padding:7px 18px">Send</button>
+        <button class="btn" onclick="dashClearChat()" style="background:transparent;color:var(--muted);border:1px solid var(--border)">Clear</button>
+      </div>
     </div>
   </section>
 </main>
@@ -555,6 +601,7 @@ function loadTab(tab){
   else if(tab==="scheduler") loadScheduler();
   else if(tab==="rag") loadRag();
   else if(tab==="obs") loadObs();
+  else if(tab==="aiagent") initDashAgent();
 }
 function refreshAll(){
   const active = document.querySelector("nav button.active").dataset.tab;
@@ -567,6 +614,137 @@ setInterval(()=>{ document.getElementById("clock").textContent = new Date().toLo
 // boot
 if(apiKey){ hideLogin(); refreshAll(); } else { showLogin(); }
 document.getElementById("keyInput").addEventListener("keydown", e=>{ if(e.key==="Enter") doLogin(); });
+
+// ── Dash Agent ────────────────────────────────────────────────────────────
+let dashHistory = [];
+let dashBusy = false;
+let dashInited = false;
+
+async function initDashAgent(){
+  if(dashInited) return;
+  dashInited = true;
+  try{
+    const s = await api("/agent/status");
+    updateDashToggle(s.enabled);
+    if(!s.configured) toast("⚠️ ANTHROPIC_API_KEY not set in .env");
+  }catch(e){ toast("Agent status error: "+e.message); }
+}
+
+function updateDashToggle(on){
+  const dot = document.getElementById("dashAgentDot");
+  const btn = document.getElementById("dashAgentToggle");
+  if(!dot||!btn) return;
+  dot.style.background = on ? "#4caf50" : "#e74c3c";
+  btn.textContent = on ? "● ON" : "○ OFF";
+  btn.style.background = on ? "var(--ok)" : "var(--err)";
+}
+
+async function dashToggleAgent(){
+  try{
+    const r = await api("/agent/toggle", {method:"POST"});
+    updateDashToggle(r.enabled);
+    toast(r.enabled ? "✅ Agent enabled" : "🔴 Agent disabled");
+  }catch(e){ toast("Toggle failed: "+e.message); }
+}
+
+function dashQuickSend(text){
+  document.getElementById("dashMsgInput").value = text;
+  dashSend();
+}
+
+function esc2(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+function renderMdDash(text){
+  return text
+    .replace(/```([\s\S]*?)```/g,(_,c)=>`<pre style="background:#1e1e2e;color:#cdd6f4;padding:8px;border-radius:5px;font-size:11px;overflow-x:auto;white-space:pre-wrap"><code>${esc2(c.trim())}</code></pre>`)
+    .replace(/`([^`]+)`/g,(_,c)=>`<code style="background:#eee;padding:1px 4px;border-radius:3px;font-size:12px">${esc2(c)}</code>`)
+    .replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>")
+    .replace(/^#{1,3}\s+(.+)$/gm,"<strong>$1</strong>")
+    .replace(/^\s*[-*]\s+(.+)$/gm,"<li>$1</li>")
+    .replace(/((<li>.*<\/li>\n?)+)/g,"<ul style='padding-left:16px;margin:3px 0'>$1</ul>")
+    .replace(/\n\n+/g,"</p><p>")
+    .replace(/\n/g,"<br>");
+}
+
+function addDashMsg(role, text){
+  const wrap = document.getElementById("dashChatWrap");
+  const typing = document.getElementById("dashTyping");
+  const div = document.createElement("div");
+  div.style.cssText = `align-self:${role==="user"?"flex-end":"flex-start"};max-width:82%`;
+  const bubble = document.createElement("div");
+  if(role==="user"){
+    bubble.style.cssText = "background:#1a472a;color:#fff;border-radius:12px;border-bottom-right-radius:3px;padding:8px 12px;font-size:13px;line-height:1.5";
+    bubble.textContent = text;
+  } else {
+    bubble.style.cssText = "background:#fff;border:1px solid var(--border);border-radius:12px;border-bottom-left-radius:3px;padding:8px 12px;font-size:13px;line-height:1.5";
+    bubble.innerHTML = `<p>${renderMdDash(text)}</p>`;
+  }
+  div.appendChild(bubble);
+  typing.before(div);
+  wrap.scrollTop = wrap.scrollHeight;
+  return bubble;
+}
+
+async function dashSend(){
+  const input = document.getElementById("dashMsgInput");
+  const text = input.value.trim();
+  if(!text || dashBusy) return;
+  input.value = "";
+  dashBusy = true;
+  dashHistory.push({role:"user", content:text});
+  addDashMsg("user", text);
+  const typing = document.getElementById("dashTyping");
+  typing.style.display = "flex";
+  const wrap = document.getElementById("dashChatWrap");
+  wrap.scrollTop = wrap.scrollHeight;
+
+  const aiBubble = addDashMsg("ai", "");
+  let fullText = "";
+
+  try{
+    const resp = await fetch("/agent/chat",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Internal-Key":apiKey},
+      body: JSON.stringify({messages: dashHistory}),
+    });
+    if(!resp.ok){ const t=await resp.text(); aiBubble.innerHTML=`<span style="color:var(--err)">Error: ${esc2(t.slice(0,200))}</span>`; typing.style.display="none"; dashBusy=false; return; }
+
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    while(true){
+      const {done,value} = await reader.read();
+      if(done) break;
+      buf += dec.decode(value,{stream:true});
+      const lines = buf.split("\n");
+      buf = lines.pop();
+      for(const line of lines){
+        if(!line.startsWith("data: ")) continue;
+        let ev; try{ ev=JSON.parse(line.slice(6)); }catch{ continue; }
+        if(ev.t==="text"){ fullText+=ev.v; aiBubble.innerHTML=`<p>${renderMdDash(fullText)}</p>`; wrap.scrollTop=wrap.scrollHeight; }
+        else if(ev.t==="tool"){ aiBubble.innerHTML=`<p>${renderMdDash(fullText)}</p><span style="color:#856404;font-size:11px">⟳ fetching ${esc2(ev.v.replace(/_/g," "))}…</span>`; }
+        else if(ev.t==="error"){ aiBubble.innerHTML=`<span style="color:var(--err)">⚠️ ${esc2(ev.v)}</span>`; }
+      }
+    }
+    if(!fullText) aiBubble.innerHTML="<em>(no response)</em>";
+    dashHistory.push({role:"assistant", content:fullText});
+  }catch(e){ aiBubble.innerHTML=`<span style="color:var(--err)">Network error: ${esc2(e.message)}</span>`; }
+
+  typing.style.display = "none";
+  dashBusy = false;
+  wrap.scrollTop = wrap.scrollHeight;
+}
+
+function dashClearChat(){
+  dashHistory = [];
+  const wrap = document.getElementById("dashChatWrap");
+  const typing = document.getElementById("dashTyping");
+  wrap.querySelectorAll("div").forEach(el=>{ if(el!==typing) el.remove(); });
+  const div = document.createElement("div");
+  div.style.cssText = "align-self:flex-start;max-width:82%";
+  div.innerHTML = `<div style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:8px 12px;font-size:13px">Chat cleared. Ready.</div>`;
+  typing.before(div);
+}
 </script>
 </body>
 </html>
